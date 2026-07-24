@@ -1,0 +1,81 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "backseat"
+version = "0.1.0"
+description = "An AI-powered second brain for offensive security practitioners (Red Team Edition)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "TBD" }
+authors = [{ name = "Backseat" }]
+keywords = ["pentest", "red-team", "security", "ai", "copilot", "ocr", "mcp"]
+
+# Core dependencies — enough to run the app end-to-end with the DeepSeek provider
+# (no local ML models required). Heavy/optional engines live in [project.optional-dependencies].
+dependencies = [
+    "pynput>=1.7",          # global hotkeys
+    "mss>=9.0",             # fast screenshots
+    "Pillow>=10.0",         # image handling / preprocessing
+    "PyYAML>=6.0",          # config
+    "numpy>=1.24",          # image math, embeddings
+    "requests>=2.31",       # NVD / corpus fetch
+    "python-dotenv>=1.0",   # load .env
+]
+
+[project.optional-dependencies]
+# LLM provider SDKs
+llm = [
+    "anthropic>=0.40",      # Claude (intended prod default)
+    "openai>=1.40",         # DeepSeek (OpenAI-compatible) + OpenAI
+]
+# Vector memory + embeddings (RAG and session recall)
+context = [
+    "chromadb>=0.5",
+    "sentence-transformers>=3.0",
+]
+# Model Context Protocol server (native RAG path for Claude)
+mcp = [
+    "mcp>=1.0",
+]
+# OCR engines
+ocr = [
+    "surya-ocr>=0.6",       # CPU-capable fallback
+]
+gpu = [
+    "paddlepaddle-gpu>=2.6",
+    "paddleocr>=2.9",       # PaddleOCR-VL 1.6 (default engine on GPU)
+]
+# Voice: speech-to-text (annotations) + text-to-speech (spoken responses)
+voice = [
+    "faster-whisper>=1.0",  # HK-3 spoken annotations
+    "kokoro>=0.3",          # HK-2 spoken responses (TTS)
+    "sounddevice>=0.4",     # audio capture/playback
+]
+# Local web UI
+web = [
+    "flask>=3.0",
+    "waitress>=3.0",        # production-grade local WSGI server
+]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+]
+# Convenience: everything for a full local install
+all = [
+    "backseat[llm,context,mcp,ocr,gpu,voice,web,dev]",
+]
+# Lean install: web UI + cloud LLM (no heavy local ML)
+app = [
+    "backseat[llm,web]",
+]
+
+[project.scripts]
+backseat = "backseat.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["backseat*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

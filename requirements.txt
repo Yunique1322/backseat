@@ -1,0 +1,31 @@
+# Core + testing-provider install path.
+# This is the fastest way to get Backseat running with the DeepSeek provider,
+# without pulling heavy local-ML dependencies (torch/paddle).
+#
+#   pip install -r requirements.txt
+#
+# For the full local stack (PaddleOCR-VL, Surya, Whisper, Kokoro), install the extras:
+#   pip install -e ".[llm,context,mcp,ocr,gpu,voice]"
+
+# --- core (from pyproject) ---
+pynput>=1.7
+mss>=9.0
+Pillow>=10.0
+PyYAML>=6.0
+numpy>=1.24
+requests>=2.31
+python-dotenv>=1.0
+
+# --- LLM providers ---
+anthropic>=0.40
+openai>=1.40
+
+# --- context / RAG vector memory ---
+chromadb>=0.5
+sentence-transformers>=3.0
+
+# --- MCP (native RAG path for Claude) ---
+mcp>=1.0
+
+# --- dev ---
+pytest>=8.0

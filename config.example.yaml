@@ -1,0 +1,86 @@
+# Backseat configuration — copy to config.yaml and edit.
+# Secrets (API keys) do NOT belong here — put them in .env.
+
+app:
+  name: Backseat
+  edition: red            # this build is red-team only
+
+# Global hotkeys (pynput syntax). Three independent keys drive everything.
+hotkeys:
+  capture:  "<ctrl>+<alt>+1"   # HK-1: screenshot -> OCR -> PII -> LLM (silent)
+  speak:    "<ctrl>+<alt>+2"   # HK-2: speak the queued response (Kokoro TTS)
+  annotate: "<ctrl>+<alt>+3"   # HK-3: record a spoken note (Whisper), binds to last capture
+  report:   "<ctrl>+<alt>+0"   # trigger report generation
+
+capture:
+  region: null            # null = full screen; or [x, y, width, height]
+  monitor: 1              # monitor index for mss
+
+ocr:
+  engine: auto            # auto | paddleocr_vl | surya
+  min_vram_gb_for_gpu: 3.0        # below this, auto falls back to Surya (CPU)
+  dark_terminal_inversion: true   # invert dark terminals before OCR
+  luminance_threshold: 128        # bg luminance < this => invert
+  languages: [en]
+
+pii:
+  enabled: true           # MUST stay true for real engagements
+  categories: [ip, ipv6, email, hostname, credential, api_key, path, mac, hash, phone]
+  review_before_first_call: false  # if true, show tokenized preview before first API call
+
+llm:
+  provider: deepseek      # deepseek (testing) | claude (production) | ollama (air-gapped)
+
+  claude:                 # intended production default
+    model: claude-opus-4-8
+    effort: high          # low | medium | high | xhigh | max
+    max_tokens: 8000
+
+  deepseek:               # testing default (OpenAI-compatible API)
+    model: deepseek-chat  # or deepseek-reasoner
+    base_url: https://api.deepseek.com
+    max_tokens: 4000
+
+  ollama:
+    model: llama3.1:8b
+    base_url: http://localhost:11434
+    max_tokens: 4000
+
+context:                  # hybrid session memory
+  last_n_verbatim: 10     # most recent interactions kept in full
+  retrieval_top_k: 6      # semantically-relevant prior interactions to inject
+  summary_refresh_every: 5   # refresh the rolling summary every N captures
+  max_context_tokens: 60000
+  embeddings:
+    backend: sentence_transformers   # sentence_transformers | hash (dependency-free fallback)
+    model: all-MiniLM-L6-v2
+
+rag:
+  enabled: true
+  use_mcp: false          # true = native MCP server (Claude); false = function-calling/injection
+  sources: [mitre, hacktricks, nvd, owasp, exploitdb, notes]
+
+tts:                      # HK-2 spoken responses
+  enabled: true
+  voice: af_heart
+  speed: 1.0
+
+stt:                      # HK-3 spoken annotations
+  enabled: true
+  model: base.en
+  device: auto            # auto | cpu | cuda
+
+report:
+  format: markdown        # markdown | html
+  detokenize: true        # restore real values from the local token map
+  embed_screenshots: true
+
+paths:
+  data_dir: data
+  sessions_dir: data/sessions
+  corpus_dir: data/corpus
+  vector_dir: data/vector
+
+logging:
+  level: INFO             # DEBUG | INFO | WARNING | ERROR
+  file: backseat.log
