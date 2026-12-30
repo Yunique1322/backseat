@@ -50,7 +50,7 @@ HOTKEY ─▶ [Screenshot] ─▶ LOCAL SESSION LOG (raw, never transmitted)
         [Context builder]  rolling summary + vector retrieval + last-N verbatim
               │
               ▼
-        [LLM provider]  tokenized text only ── DeepSeek (testing) / Claude Opus 4.8 (prod)
+        [LLM provider]  tokenized text only ── DeepSeek (testing) / Claude Opus 5.5 (prod)
               │              │
               │              └─▶ RAG: MITRE ATT&CK · HackTricks · NVD · OWASP · Exploit-DB · Notes
               ▼
@@ -63,8 +63,8 @@ The LLM provider is a config choice. PII tokenization applies **regardless of pr
 
 | Provider | Model | Role |
 | -------- | ----- | ---- |
-| DeepSeek | `deepseek-chat` / `deepseek-reasoner` | **Testing default** (low cost). Review DeepSeek's data policy before any real engagement. |
-| Claude (Anthropic) | `claude-opus-4-8` | **Intended production default** — strongest security-domain reasoning, native MCP, no training on API data by policy. |
+| DeepSeek | `deepseek-flash` / `deepseek-v4-pro` | **Testing default** (low cost). Review DeepSeek's data policy before any real engagement. |
+| Claude (Anthropic) | `claude-opus-5-5` | **Intended production default** — strongest security-domain reasoning, native MCP, no training on API data by policy. |
 | Ollama (local) | Mistral / Llama | Air-gapped fallback. |
 
 Set the provider in `config.yaml` and supply the matching API key via environment variable.
@@ -110,6 +110,33 @@ python -m backseat --web       # http://127.0.0.1:8765
 Flags: `--host`, `--port`, `--no-browser`, `--no-hotkeys`. The global hotkeys keep
 working alongside the UI unless you pass `--no-hotkeys`. Set your provider and API
 key in the UI's **Settings** panel (written to `.env`), or edit `config.yaml`.
+
+## Control panel
+
+A Streamlit panel for managing Backseat: users, API keys, model settings, knowledge
+base status, and what is stored where. It runs separately from the capture UI.
+
+```bash
+pip install -e ".[admin]"
+python -m backseat --admin     # http://127.0.0.1:8501
+```
+
+The first sign-in is `admin` / `password`; change it under **My account**. Admins can
+create more users. Restart the capture app after changing keys or settings.
+
+## Obsidian
+
+Backseat can search Obsidian vaults directly; no plugin is needed. Choose vaults on
+the control panel's **Knowledge base** page, or list their folders under
+`rag.obsidian_vaults` in `config.yaml`. Vaults are only read. Changed notes are picked
+up at start and before each capture.
+
+## Files
+
+The control panel's **Files** page has two folders:
+
+- `data/library`: files you upload. They are marked read-only, and Backseat only searches them.
+- `data/workspace`: files Backseat writes, namely a context file per session and finished reports.
 
 ## Configuration
 

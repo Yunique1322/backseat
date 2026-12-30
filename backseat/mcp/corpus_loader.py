@@ -22,6 +22,7 @@ from pathlib import Path
 
 from backseat.config import Config
 from backseat.context.vector_store import VectorStore, build_embedding_fn
+from backseat.mcp import folders
 from backseat.utils.logging import get_logger
 
 log = get_logger("mcp.corpus_loader")
@@ -88,6 +89,7 @@ def build_index(cfg: Config) -> VectorStore:
     persist_dir = Path(cfg.paths.vector_dir) / "corpus"
     store = VectorStore(fn, dim, persist_dir=persist_dir)
     count = load_corpus_to_store(cfg.paths.corpus_dir, store, cfg.rag.sources)
+    count += folders.sync(store, cfg.rag.obsidian_vaults, Path(cfg.paths.library_dir).resolve())["added"]
     store.persist()
     log.info("Corpus index built: %d chunks -> %s", count, persist_dir)
     return store

@@ -32,14 +32,14 @@ llm:
   provider: deepseek      # deepseek (testing) | claude (production) | ollama (air-gapped)
 
   claude:                 # intended production default
-    model: claude-opus-4-8
+    model: claude-opus-5-5
     effort: high          # low | medium | high | xhigh | max
-    max_tokens: 8000
+    max_tokens: 16000   # includes the model's thinking
 
   deepseek:               # testing default (OpenAI-compatible API)
-    model: deepseek-chat  # or deepseek-reasoner
+    model: deepseek-flash  # or deepseek-v4-pro
     base_url: https://api.deepseek.com
-    max_tokens: 4000
+    max_tokens: 16000   # leaves room for the model's thinking
 
   ollama:
     model: llama3.1:8b
@@ -59,6 +59,7 @@ rag:
   enabled: true
   use_mcp: false          # true = native MCP server (Claude); false = function-calling/injection
   sources: [mitre, hacktricks, nvd, owasp, exploitdb, notes]
+  obsidian_vaults: []     # folders of Obsidian vaults to search (read-only)
 
 tts:                      # HK-2 spoken responses
   enabled: true
@@ -68,7 +69,7 @@ tts:                      # HK-2 spoken responses
 stt:                      # HK-3 spoken annotations
   enabled: true
   model: base.en
-  device: auto            # auto | cpu | cuda
+  device: auto            # auto (GPU if available, else CPU) | cpu | cuda
 
 report:
   format: markdown        # markdown | html
@@ -80,6 +81,8 @@ paths:
   sessions_dir: data/sessions
   corpus_dir: data/corpus
   vector_dir: data/vector
+  library_dir: data/library      # uploads: Backseat only reads these
+  workspace_dir: data/workspace  # context and reports Backseat writes
 
 logging:
   level: INFO             # DEBUG | INFO | WARNING | ERROR

@@ -71,16 +71,16 @@ class PIICfg:
 
 @dataclass
 class ClaudeCfg:
-    model: str = "claude-opus-4-8"
+    model: str = "claude-opus-5-5"
     effort: str = "high"
-    max_tokens: int = 8000
+    max_tokens: int = 16000
 
 
 @dataclass
 class DeepSeekCfg:
-    model: str = "deepseek-chat"
+    model: str = "deepseek-flash"
     base_url: str = "https://api.deepseek.com"
-    max_tokens: int = 4000
+    max_tokens: int = 16000
 
 
 @dataclass
@@ -120,6 +120,7 @@ class RAGCfg:
     sources: list[str] = field(
         default_factory=lambda: ["mitre", "hacktricks", "nvd", "owasp", "exploitdb", "notes"]
     )
+    obsidian_vaults: list[str] = field(default_factory=list)  # vault folders, read-only
 
 
 @dataclass
@@ -149,6 +150,8 @@ class PathsCfg:
     sessions_dir: str = "data/sessions"
     corpus_dir: str = "data/corpus"
     vector_dir: str = "data/vector"
+    library_dir: str = "data/library"      # uploads: Backseat only reads these
+    workspace_dir: str = "data/workspace"  # context and reports Backseat writes
 
 
 @dataclass
@@ -209,6 +212,8 @@ class Config:
             self.paths.sessions_dir,
             self.paths.corpus_dir,
             self.paths.vector_dir,
+            self.paths.library_dir,
+            self.paths.workspace_dir,
         ):
             Path(d).mkdir(parents=True, exist_ok=True)
 

@@ -57,6 +57,8 @@ def _config(tmp_path: Path) -> Config:
     cfg.paths.data_dir = str(tmp_path)
     cfg.paths.sessions_dir = str(tmp_path / "sessions")
     cfg.paths.corpus_dir = str(tmp_path / "corpus")
+    cfg.paths.library_dir = str(tmp_path / "library")
+    cfg.paths.workspace_dir = str(tmp_path / "workspace")
     cfg.paths.vector_dir = str(tmp_path / "vector")
     cfg.logging.file = None
     return cfg

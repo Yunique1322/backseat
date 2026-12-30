@@ -14,12 +14,14 @@ Wraps the corpus vector store and exposes it two ways:
 from __future__ import annotations
 
 import re
+import threading
 from pathlib import Path
 from typing import Any
 
 from backseat.config import Config
 from backseat.context.vector_store import VectorStore, build_embedding_fn
 from backseat.llm.base import ToolSpec
+from backseat.mcp import folders
 from backseat.utils.logging import get_logger
 
 log = get_logger("mcp.retrieval")
@@ -37,9 +39,13 @@ _TOOL_SOURCE = {
 
 
 class RAGRetriever:
-    def __init__(self, store: VectorStore, nvd_api_key: str | None = None) -> None:
+    def __init__(self, store: VectorStore, nvd_api_key: str | None = None,
+                 vaults: list[str] | None = None, library: Path | None = None) -> None:
         self.store = store
         self.nvd_api_key = nvd_api_key
+        self.vaults = vaults or []
+        self.library = library
+        self._syncing = threading.Lock()
 
     @classmethod
     def from_config(cls, cfg: Config) -> "RAGRetriever":
@@ -47,7 +53,34 @@ class RAGRetriever:
         persist_dir = Path(cfg.paths.vector_dir) / "corpus"
         store = VectorStore(fn, dim, persist_dir=persist_dir)
         store.load()
-        return cls(store, nvd_api_key=cfg.nvd_api_key)
+        return cls(store, nvd_api_key=cfg.nvd_api_key, vaults=cfg.rag.obsidian_vaults,
+                   library=Path(cfg.paths.library_dir).resolve())
+
+    # -- vaults and uploads ---------------------------------------------------------
+    def sync_folders(self, progress=None) -> dict[str, int] | None:
+        """Pick up changed notes and uploads. Returns None if a sync is already running."""
+        if not self._syncing.acquire(blocking=False):
+            return None
+        try:
+            result = folders.sync(self.store, self.vaults, self.library, progress)
+            if result["added"] or result["removed"]:
+                self.store.persist()
+            return result
+        finally:
+            self._syncing.release()
+
+    def sync_in_background(self, wait: float = 0) -> None:
+        """Start a sync and wait up to ``wait`` seconds for it to finish."""
+        def run() -> None:
+            try:
+                self.sync_folders()
+            except Exception as exc:
+                log.warning("Folder sync failed: %s", exc)
+
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        if wait:
+            thread.join(wait)
 
     @property
     def is_empty(self) -> bool:
@@ -56,8 +89,16 @@ class RAGRetriever:
     # -- search -----------------------------------------------------------
     def search(self, query: str, source: str | None = None, top_k: int = 5) -> str:
         where = {"source": source} if source else None
-        results = self.store.query(query, top_k=top_k, where=where)
-        return self._format(results)
+        # Vaults often hold copies of the same note; don't let repeats crowd out other results.
+        seen: set[str] = set()
+        results = []
+        for doc, score in self.store.query(query, top_k=top_k * 5, where=where):
+            body = doc.text.split("\n", 1)[-1] if "vault" in doc.metadata else doc.text
+            key = " ".join(body.split())
+            if key not in seen:
+                seen.add(key)
+                results.append((doc, score))
+        return self._format(results[:top_k])
 
     def context_for(self, query: str, top_k: int = 5) -> str:
         """Injection-mode: a single formatted knowledge block across all sources."""
@@ -72,9 +113,9 @@ class RAGRetriever:
         lines = []
         for doc, score in results:
             src = doc.metadata.get("source", "kb")
-            snippet = doc.text.strip().replace("\n", " ")
-            if len(snippet) > 500:
-                snippet = snippet[:500] + "…"
+            snippet = doc.text.strip()  # keep line breaks: many passages are commands
+            if len(snippet) > 1000:
+                snippet = snippet[:1000] + "…"
             lines.append(f"[{src}] {snippet}")
         return "\n".join(lines)
 

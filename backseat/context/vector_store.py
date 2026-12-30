@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
@@ -102,6 +103,19 @@ class VectorStore:
         self.persist_dir = Path(persist_dir) if persist_dir else None
         self._docs: list[Document] = []
         self._emb: np.ndarray = np.zeros((0, dim), dtype=np.float32)
+        self._lock = threading.Lock()  # keeps docs and embeddings in step
+
+    def embed(self, texts: list[str]) -> np.ndarray:
+        return self._embed(texts)
+
+    def snapshot(self) -> tuple[list[Document], np.ndarray]:
+        with self._lock:
+            return list(self._docs), self._emb
+
+    def replace(self, docs: list[Document], emb: np.ndarray) -> None:
+        """Swap the whole contents at once, so a running query never sees half."""
+        with self._lock:
+            self._docs, self._emb = docs, emb
 
     def __len__(self) -> int:
         return len(self._docs)
@@ -120,9 +134,10 @@ class VectorStore:
             return
         metadatas = metadatas or [{} for _ in texts]
         vecs = self._embed(texts)
-        for i, text in enumerate(texts):
-            self._docs.append(Document(id=ids[i], text=text, metadata=metadatas[i]))
-        self._emb = np.vstack([self._emb, vecs]) if len(self._emb) else vecs
+        with self._lock:
+            for i, text in enumerate(texts):
+                self._docs.append(Document(id=ids[i], text=text, metadata=metadatas[i]))
+            self._emb = np.vstack([self._emb, vecs]) if len(self._emb) else vecs
 
     # -- query ------------------------------------------------------------
     def query(
@@ -132,15 +147,16 @@ class VectorStore:
         where: dict[str, Any] | None = None,
     ) -> list[tuple[Document, float]]:
         """Return the ``top_k`` most similar documents as ``(Document, score)``."""
-        if len(self._docs) == 0:
+        docs, emb = self.snapshot()
+        if not docs:
             return []
         q = self._embed([text])[0]
-        sims = self._emb @ q  # cosine (vectors are normalized)
+        sims = emb @ q  # cosine (vectors are normalized)
 
         idxs = np.argsort(-sims)
         results: list[tuple[Document, float]] = []
         for i in idxs:
-            doc = self._docs[int(i)]
+            doc = docs[int(i)]
             if where and not _matches(doc.metadata, where):
                 continue
             results.append((doc, float(sims[int(i)])))
@@ -154,13 +170,17 @@ class VectorStore:
         if not str(d):
             raise ValueError("No persist directory configured.")
         d.mkdir(parents=True, exist_ok=True)
-        with (d / "docs.json").open("w", encoding="utf-8") as fh:
+        docs, emb = self.snapshot()
+        # Write beside the live files, then swap, so a crash can't leave half a file.
+        with (d / "docs.json.tmp").open("w", encoding="utf-8") as fh:
             json.dump(
-                [{"id": x.id, "text": x.text, "metadata": x.metadata} for x in self._docs],
+                [{"id": x.id, "text": x.text, "metadata": x.metadata} for x in docs],
                 fh, ensure_ascii=False,
             )
-        np.save(d / "embeddings.npy", self._emb)
-        log.info("Persisted %d docs to %s", len(self._docs), d)
+        np.save(d / "embeddings.tmp.npy", emb)
+        (d / "docs.json.tmp").replace(d / "docs.json")
+        (d / "embeddings.tmp.npy").replace(d / "embeddings.npy")
+        log.info("Persisted %d docs to %s", len(docs), d)
 
     def load(self, directory: str | Path | None = None) -> None:
         d = Path(directory or self.persist_dir or "")
@@ -170,8 +190,13 @@ class VectorStore:
             return
         with docs_path.open("r", encoding="utf-8") as fh:
             raw = json.load(fh)
-        self._docs = [Document(id=x["id"], text=x["text"], metadata=x.get("metadata", {})) for x in raw]
-        self._emb = np.load(emb_path)
+        docs = [Document(id=x["id"], text=x["text"], metadata=x.get("metadata", {})) for x in raw]
+        emb = np.load(emb_path)
+        if emb.shape != (len(docs), self.dim):
+            log.warning("The index at %s doesn't match the current settings; ignoring it. "
+                        "Rebuild it with `python scripts/index_corpus.py`.", d)
+            return
+        self.replace(docs, emb)
         log.info("Loaded %d docs from %s", len(self._docs), d)
 
 

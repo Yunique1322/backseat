@@ -38,6 +38,7 @@ from backseat.pii.tokenizer import PIITokenizer
 from backseat.report.detokenize import detokenize
 from backseat.session.store import SessionStore
 from backseat.utils.logging import get_logger, setup_logging
+from backseat.workspace import publish_report, write_context
 
 log = get_logger("app")
 
@@ -83,8 +84,9 @@ class Application:
             try:
                 from backseat.mcp.retrieval import RAGRetriever
                 self.retriever = RAGRetriever.from_config(self.cfg)
+                self.retriever.sync_in_background()
                 if self.retriever.is_empty:
-                    log.info("RAG corpus is empty - run `python scripts/index_corpus.py` to populate it.")
+                    log.info("Knowledge base is empty - upload files or choose Obsidian vaults in the control panel.")
             except Exception as exc:
                 log.warning("RAG retriever unavailable: %s", exc)
 
@@ -194,8 +196,15 @@ class Application:
 
         # RAG context (injection mode) for any provider.
         rag_context = None
+        if self.retriever and not cfg.rag.use_mcp:
+            self.retriever.sync_in_background(wait=2)  # usually instant; never holds up a capture for long
         if self.retriever and not self.retriever.is_empty and not cfg.rag.use_mcp:
             rag_context = self.retriever.context_for(tokenized, top_k=cfg.context.retrieval_top_k) or None
+            if rag_context and cfg.pii.enabled:
+                # Notes can repeat values from the screen, which the guard below would block.
+                rag_context = self.tokenizer.mask(rag_context)
+                with self._lock:
+                    self.store.update_token_map(self.tokenizer.token_map)
 
         system, messages = self.window_builder.build(self.session, self.memory, cap, rag_context)
 
@@ -221,6 +230,7 @@ class Application:
             self.summary.maybe_refresh(self.provider, self.session)
             self.store.set_rolling_summary(self.session.rolling_summary)
             self.store.save()
+            self._write_context()
 
         self._queued = {"capture_index": cap.index, "text": resp.text}
         self.overlay.show(f"[#{cap.index}] {resp.text}")
@@ -274,8 +284,15 @@ class Application:
             ann = self.store.add_annotation(capture_index, transcript)
             self.memory.add_annotation(ann)
             self.store.save()
+            self._write_context()
         self.overlay.note(f"Note -> capture #{capture_index}: {transcript}")
         log.info("Annotation bound to capture #%d: %s", capture_index, transcript)
+
+    def _write_context(self) -> None:
+        try:
+            write_context(self.cfg.paths.workspace_dir, self.session)
+        except OSError as exc:  # e.g. the file is open in another program
+            log.warning("Could not write the context file: %s", exc)
 
     # -- report -----------------------------------------------------------
     def on_report(self) -> Path | None:
@@ -287,6 +304,10 @@ class Application:
         gen = ReportGenerator(self.cfg)
         with self._lock:
             path = gen.generate(self.session, self.store.session_dir)
+        try:
+            publish_report(self.cfg.paths.workspace_dir, self.session, path)
+        except OSError as exc:
+            log.warning("Could not copy the report to the workspace: %s", exc)
         log.info("Report written: %s", path)
         self.overlay.note(f"Report written: {path}")
         return path

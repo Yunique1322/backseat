@@ -1,6 +1,6 @@
 """Claude (Anthropic) provider — the intended production default.
 
-Uses the Anthropic SDK with Claude Opus 4.8: adaptive thinking + configurable
+Uses the Anthropic SDK with Claude Opus 5.5: adaptive thinking + configurable
 effort. Supports a native tool-use loop for RAG (thinking blocks are echoed back
 unchanged across turns, as the API requires).
 
@@ -17,15 +17,20 @@ from backseat.utils.logging import get_logger
 
 log = get_logger("llm.claude")
 
+# Models whose safety classifiers can decline security work. For these, ask the API
+# to retry a declined request on the fallback model Anthropic recommends.
+_FALLBACK_BETA = "server-side-fallback-2026-07-01"
+_FALLBACK_MODELS = ("claude-opus-5", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-fable-5")
+
 
 class ClaudeProvider(LLMProvider):
     name = "claude"
 
     def __init__(
         self,
-        model: str = "claude-opus-4-8",
+        model: str = "claude-opus-5-5",
         api_key: str | None = None,
-        max_tokens: int = 8000,
+        max_tokens: int = 16000,
         effort: str = "high",
         thinking: bool = True,
     ) -> None:
@@ -69,6 +74,10 @@ class ClaudeProvider(LLMProvider):
             if getattr(resp, "usage", None) is not None:
                 last_usage = _usage_dict(resp.usage)
 
+            served_by = getattr(resp, "model", None) or self.model
+            if served_by != self.model:
+                log.info("%s declined; answered by %s.", self.model, served_by)
+
             if resp.stop_reason == "refusal":
                 return LLMResponse(
                     text="(request refused by safety policy)",
@@ -93,7 +102,7 @@ class ClaudeProvider(LLMProvider):
                 getattr(b, "text", "") for b in resp.content if getattr(b, "type", None) == "text"
             )
             return LLMResponse(
-                text=text.strip(), provider=self.name, model=self.model,
+                text=text.strip(), provider=self.name, model=served_by,
                 usage=last_usage, raw=resp, tool_calls_made=tool_calls_made,
             )
 
@@ -121,10 +130,14 @@ class ClaudeProvider(LLMProvider):
             attempts.append({**base, "thinking": {"type": "adaptive"}, "output_config": {"effort": self.effort}})
         attempts.append({**base, "output_config": {"effort": self.effort}})
         attempts.append(base)
+        create = client.messages.create
+        if self.model.startswith(_FALLBACK_MODELS):
+            create = client.beta.messages.create
+            attempts = [{**a, "betas": [_FALLBACK_BETA], "fallbacks": "default"} for a in attempts]
         last_exc: Exception | None = None
         for kwargs in attempts:
             try:
-                return client.messages.create(**kwargs)
+                return create(**kwargs)
             except TypeError as exc:
                 last_exc = exc
                 continue

@@ -41,6 +41,8 @@ def _app(tmp_path: Path):
     cfg.paths.data_dir = str(tmp_path)
     cfg.paths.sessions_dir = str(tmp_path / "sessions")
     cfg.paths.corpus_dir = str(tmp_path / "corpus")
+    cfg.paths.library_dir = str(tmp_path / "library")
+    cfg.paths.workspace_dir = str(tmp_path / "workspace")
     cfg.paths.vector_dir = str(tmp_path / "vector")
     cfg.logging.file = None
 
@@ -103,9 +105,9 @@ def test_settings_endpoint(tmp_path, monkeypatch):
     s = client.get("/api/settings").get_json()
     assert s["provider"] == "deepseek"
 
-    r = client.post("/api/settings", json={"provider": "deepseek", "deepseek_model": "deepseek-reasoner"})
+    r = client.post("/api/settings", json={"provider": "deepseek", "deepseek_model": "deepseek-v4-pro"})
     out = r.get_json()
-    assert out["deepseek_model"] == "deepseek-reasoner"
+    assert out["deepseek_model"] == "deepseek-v4-pro"
     # provider rebuilt with the new model
-    assert app_obj.provider.model == "deepseek-reasoner"
+    assert app_obj.provider.model == "deepseek-v4-pro"
     assert (tmp_path / "config.yaml").exists()

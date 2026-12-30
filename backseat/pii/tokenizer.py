@@ -81,6 +81,20 @@ class PIITokenizer:
             result = self._apply(pat, result)
         return result
 
+    def mask(self, text: str) -> str:
+        """Tokenize ``text``, then also replace any value already seen this session.
+
+        For text that isn't from the screen (such as notes), where a known value can
+        appear without the surrounding label that the patterns look for.
+        """
+        known = sorted(self._value_to_token, key=len, reverse=True)
+        parts = re.split(f"({TOKEN_RE.pattern})", self.tokenize(text))
+        if known:
+            values = re.compile("|".join(map(re.escape, known)))
+            parts = [p if TOKEN_RE.fullmatch(p) else values.sub(lambda m: self._value_to_token[m.group(0)], p)
+                     for p in parts]
+        return "".join(parts)
+
     def _apply(self, pat: Pattern, text: str) -> str:
         def _repl(m: re.Match) -> str:
             if pat.validate is not None and not pat.validate(m):

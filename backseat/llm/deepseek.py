@@ -24,10 +24,10 @@ class DeepSeekProvider(LLMProvider):
 
     def __init__(
         self,
-        model: str = "deepseek-chat",
+        model: str = "deepseek-flash",
         api_key: str | None = None,
         base_url: str = "https://api.deepseek.com",
-        max_tokens: int = 4000,
+        max_tokens: int = 16000,
     ) -> None:
         super().__init__(model=model, max_tokens=max_tokens)
         self.api_key = api_key

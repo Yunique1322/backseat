@@ -126,7 +126,7 @@ INDEX_HTML = r'''<!doctype html>
       <label>LLM provider</label>
       <select id="s-provider">
         <option value="deepseek">DeepSeek (testing)</option>
-        <option value="claude">Claude Opus 4.8 (production)</option>
+        <option value="claude">Claude Opus 5.5 (production)</option>
         <option value="ollama">Ollama (local)</option>
       </select>
     </div>

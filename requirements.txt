@@ -17,7 +17,7 @@ requests>=2.31
 python-dotenv>=1.0
 
 # --- LLM providers ---
-anthropic>=0.40
+anthropic>=2.25
 openai>=1.40
 
 # --- context / RAG vector memory ---

@@ -51,9 +51,14 @@ class PaddleOCRVLEngine(OCREngine):
         # use_angle_cls handles rotated text; lang selects the recognition model.
         try:
             self._ocr = PaddleOCR(use_angle_cls=True, lang=self.lang, show_log=False)
-        except TypeError:
+        except (TypeError, ValueError):
             # Newer releases dropped show_log / renamed kwargs.
-            self._ocr = PaddleOCR(lang=self.lang)
+            # Rotation/unwarping are for photographed pages and garble screenshots.
+            self._ocr = PaddleOCR(
+                lang=self.lang,
+                use_doc_orientation_classify=False,
+                use_doc_unwarping=False,
+            )
         log.info("PaddleOCR-VL loaded (lang=%s)", self.lang)
 
     def extract(self, image: "Image.Image") -> OCRResult:
